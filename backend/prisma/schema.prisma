@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  patientProfile PatientProfile?
+  doctorProfile  DoctorProfile?
+}
+
+model PatientProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  appointments Appointment[]
+}
+
+model DoctorProfile {
+  id             String @id @default(uuid())
+  userId         String @unique
+  user           User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialization String
+  workingHours   String // serialized JSON for sqlite
+  slotDuration   Int    @default(30) // in minutes
+
+  appointments Appointment[]
+  slotHolds    SlotHold[]
+  leaves       DoctorLeave[]
+}
+
+model DoctorLeave {
+  id              String        @id @default(uuid())
+  doctorId        String
+  doctor          DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  date            DateTime
+  reason          String?
+  createdAt       DateTime      @default(now())
+}
+
+model Appointment {
+  id        String            @id @default(uuid())
+  patientId String
+  doctorId  String
+  date      DateTime
+  startTime DateTime
+  endTime   DateTime
+  status    String            @default("CONFIRMED")
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor  DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  symptoms      SymptomSubmission?
+  aiSummary     AISummary?
+  clinicalNote  ClinicalNote?
+  prescriptions Prescription[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([doctorId, startTime])
+}
+
+model SlotHold {
+  id        String        @id @default(uuid())
+  doctorId  String
+  startTime DateTime
+  expiresAt DateTime
+  doctor    DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, startTime])
+}
+
+model SymptomSubmission {
+  id            String      @id @default(uuid())
+  appointmentId String      @unique
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  symptoms      String
+  createdAt     DateTime    @default(now())
+}
+
+model AISummary {
+  id             String      @id @default(uuid())
+  appointmentId  String      @unique
+  appointment    Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  type           String
+  urgencyLevel   String?     // Low, Medium, High
+  chiefComplaint String?
+  suggestedQuestions String? // serialized JSON for sqlite
+  patientSummary String?
+  status         String    @default("PENDING")
+  createdAt      DateTime    @default(now())
+}
+
+model ClinicalNote {
+  id            String      @id @default(uuid())
+  appointmentId String      @unique
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  notes         String
+  diagnosis     String?
+  createdAt     DateTime    @default(now())
+}
+
+model Prescription {
+  id            String      @id @default(uuid())
+  appointmentId String
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  medication    String
+  dosage        String
+  frequency     String
+  startDate     DateTime
+  endDate       DateTime
+  instructions  String?
+
+  reminders MedicationReminder[]
+}
+
+model MedicationReminder {
+  id             String       @id @default(uuid())
+  prescriptionId String
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  reminderTime   DateTime
+  sent           Boolean      @default(false)
+}
